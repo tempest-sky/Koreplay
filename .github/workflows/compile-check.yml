@@ -22,7 +22,7 @@ jobs:
           log-accepted-android-sdk-licenses: false
           packages: platform-tools
       - name: Install Android platform
-        run: sdkmanager --sdk_root="$ANDROID_HOME" 'platforms;android-37.0' 'build-tools;37.0.0'
+        run: sdkmanager --sdk_root="$ANDROID_HOME" 'platforms;android-37.0' 'build-tools;36.0.0' 'ndk;28.2.13676358' 'ndk;29.0.14206865' 'cmake;3.22.1'
       - name: Set up Gradle
         uses: gradle/actions/setup-gradle@v4
       - name: Set up Python 3.10
@@ -32,4 +32,4 @@ jobs:
       - name: Compile app-mobile Kotlin
         run: |
           chmod +x gradlew
-          ./gradlew :app-mobile:compileUniversalDebugKotlin --no-daemon --stacktrace
+          ./gradlew :app-mobile:compileUniversalDebugKotlin --no-daemon --stacktrace "-PpythonExe=$(command -v python3)"
