@@ -24,7 +24,7 @@ internal object Base64ImageInterceptor : Interceptor {
     /** base64 文本长度上限，约对应 3MB 图片；超过直接放弃，显示占位图 */
     private const val MAX_ENCODED_LENGTH = 4_200_000
 
-    /** 纯 base64 图片的常见文件头前缀（JPEG/PNG/GIF/WebP/BMP） */
+    /** 纯 base64 图片的常见文件头前缀（JPEG/PNG/GIF/WebP/BMP；BMP 的 Qk 较短，解码后还要校验魔数） */
     private val imagePrefixes = listOf("/9j/", "iVBORw0KGgo", "R0lGOD", "UklGR", "Qk")
 
     override suspend fun intercept(chain: Interceptor.Chain): ImageResult {
@@ -34,9 +34,10 @@ internal object Base64ImageInterceptor : Interceptor {
         if (encoded.length > MAX_ENCODED_LENGTH) return chain.proceed()
 
         val bytes = withContext(Dispatchers.Default) {
-            runCatching { Base64.decode(encoded, Base64.DEFAULT) }.getOrNull()
+            // URL_SAFE 同时兼容标准与 URL 安全（-、_）两种字母表
+            runCatching { Base64.decode(encoded, Base64.DEFAULT or Base64.URL_SAFE) }.getOrNull()
         } ?: return chain.proceed()
-        if (bytes.isEmpty()) return chain.proceed()
+        if (bytes.isEmpty() || !isImageBytes(bytes)) return chain.proceed()
 
         // 缓存键用内容哈希，别把整串 base64 当键
         val key = "base64:" + MessageDigest.getInstance("SHA-256")
@@ -63,9 +64,28 @@ internal object Base64ImageInterceptor : Interceptor {
         // 纯 base64：不带协议头、以图片文件头开头、字符集合法
         if (text.length < 100) return null
         if (imagePrefixes.none { text.startsWith(it) }) return null
-        if (!text.all { it.isLetterOrDigit() || it == '+' || it == '/' || it == '=' || it == '\n' || it == '\r' }) {
+        if (!text.all {
+                it.isLetterOrDigit() || it == '+' || it == '/' || it == '-' || it == '_' ||
+                    it == '=' || it == '\n' || it == '\r'
+            }
+        ) {
             return null
         }
         return text
+    }
+
+    /** 解码后按文件魔数确认是图片（JPEG/PNG/GIF/WebP/BMP/SVG），不是就回退原流程 */
+    private fun isImageBytes(bytes: ByteArray): Boolean {
+        if (bytes.size < 4) return false
+        fun startsWith(vararg magic: Int) =
+            magic.indices.all { bytes[it] == magic[it].toByte() }
+        return startsWith(0xFF, 0xD8, 0xFF) || // JPEG
+            startsWith(0x89, 0x50, 0x4E, 0x47) || // PNG
+            startsWith(0x47, 0x49, 0x46, 0x38) || // GIF
+            (startsWith(0x52, 0x49, 0x46, 0x46) && bytes.size >= 12 &&
+                bytes[8] == 0x57.toByte() && bytes[9] == 0x45.toByte() &&
+                bytes[10] == 0x42.toByte() && bytes[11] == 0x50.toByte()) || // WebP
+            startsWith(0x42, 0x4D) || // BMP
+            bytes[0] == 0x3C.toByte() // SVG（< 开头）
     }
 }
