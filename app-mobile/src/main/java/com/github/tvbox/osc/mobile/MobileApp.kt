@@ -92,6 +92,8 @@ class MobileApp : App() {
                         .build()
                 }
                 .components {
+                    // 封面是 base64 / data URI 的站源先解码成字节，见 Base64ImageInterceptor
+                    add(Base64ImageInterceptor)
                     // 带时间戳/签名的海报地址按去掉这些参数后的地址做缓存键，见 StableImageKeys
                     add(StableImageKeys)
                     add(KtorNetworkFetcherFactory(httpClient = { HttpClient(Android) }))
