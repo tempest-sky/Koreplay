@@ -36,7 +36,12 @@ jobs:
         run: |
           rm -rf "$GITHUB_WORKSPACE/build/pywheels"
           python -m pip wheel --no-deps --no-build-isolation --no-cache-dir --wheel-dir "$GITHUB_WORKSPACE/build/pywheels" 'jsonpath==0.82.2'
-      - name: Compile app-mobile Kotlin
+      - name: Assemble debug APK
         run: |
           chmod +x gradlew
-          ./gradlew :app-mobile:compileUniversalDebugKotlin --no-daemon --stacktrace "-PpythonExe=$(command -v python3)"
+          ./gradlew :app-mobile:assembleUniversalDebug --no-daemon --stacktrace "-PpythonExe=$(command -v python3)"
+      - name: Upload APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: koreplay-debug-apk
+          path: app-mobile/build/outputs/apk/universal/debug/*.apk
